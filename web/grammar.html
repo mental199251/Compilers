@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>文法可视化实验</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="bg-orb orb-a" aria-hidden="true"></div>
+    <div class="bg-orb orb-b" aria-hidden="true"></div>
+
+    <header class="hero">
+      <h1>文法可视化实验</h1>
+      <p>独立展示最左/最右推导、缩进语法树、二义性检测与双语法树演示。</p>
+      <nav class="top-nav" aria-label="功能导航">
+        <a class="nav-link" href="/">概念问答</a>
+        <a class="nav-link active" href="/grammar.html">文法可视化实验</a>
+      </nav>
+    </header>
+
+    <main class="layout grammar-layout">
+      <section class="panel grammar-input-panel" aria-label="文法输入区">
+        <h2>输入文法与句子</h2>
+
+        <form id="grammar-form" class="grammar-form">
+          <label for="grammar-quadruple">文法四元组</label>
+          <textarea
+            id="grammar-quadruple"
+            name="grammar"
+            rows="5"
+            required
+          ></textarea>
+
+          <label for="grammar-sentence">句子（终结符之间用空格分隔）</label>
+          <input id="grammar-sentence" name="sentence" type="text" required />
+
+          <div class="grammar-actions">
+            <button type="submit">分析句子</button>
+            <button id="classic-btn" type="button" class="ghost">加载经典二义性示例</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel grammar-output-panel" aria-label="文法结果区">
+        <h2>分析结果</h2>
+
+        <div class="grammar-summary">
+          <span id="ambiguous-badge" class="badge neutral">二义性：-</span>
+          <span id="tree-count-badge" class="badge neutral">语法树数量：-</span>
+          <span id="token-badge" class="badge neutral">Tokens：-</span>
+        </div>
+
+        <div id="grammar-results" class="grammar-results"></div>
+      </section>
+    </main>
+
+    <template id="tree-card-template">
+      <article class="grammar-card">
+        <h3 class="grammar-card-title"></h3>
+        <pre class="tree-view"></pre>
+        <div class="derivation-columns">
+          <section>
+            <h4>最左推导</h4>
+            <ol class="derivation-list leftmost-list"></ol>
+          </section>
+          <section>
+            <h4>最右推导</h4>
+            <ol class="derivation-list rightmost-list"></ol>
+          </section>
+        </div>
+      </article>
+    </template>
+
+    <script src="/grammar.js" defer></script>
+  </body>
+</html>
