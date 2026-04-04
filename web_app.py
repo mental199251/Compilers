@@ -7,6 +7,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from assistant.grammar_classifier import GrammarClassifier
+from assistant.handle_analyzer import analyze_handle_process
+from assistant.simple_lexer import tokenize
 from assistant.qa_engine import SmartCourseAssistant
 from assistant.grammar_visualizer import (
     CLASSIC_AMBIGUOUS_GRAMMAR_QUADRUPLE,
@@ -21,6 +24,7 @@ WEB_ROOT = Path(__file__).resolve().parent / "web"
 
 
 ASSISTANT = SmartCourseAssistant()
+CLASSIFIER = GrammarClassifier()
 
 
 class AssistantWebHandler(BaseHTTPRequestHandler):
@@ -40,6 +44,9 @@ class AssistantWebHandler(BaseHTTPRequestHandler):
         if route == "/grammar.html":
             self._serve_file(WEB_ROOT / "grammar.html", "text/html; charset=utf-8")
             return
+        if route == "/tools.html":
+            self._serve_file(WEB_ROOT / "tools.html", "text/html; charset=utf-8")
+            return
         if route == "/styles.css":
             self._serve_file(WEB_ROOT / "styles.css", "text/css; charset=utf-8")
             return
@@ -48,6 +55,9 @@ class AssistantWebHandler(BaseHTTPRequestHandler):
             return
         if route == "/grammar.js":
             self._serve_file(WEB_ROOT / "grammar.js", "application/javascript; charset=utf-8")
+            return
+        if route == "/tools.js":
+            self._serve_file(WEB_ROOT / "tools.js", "application/javascript; charset=utf-8")
             return
 
         self._send_json({"error": "Not Found"}, status=HTTPStatus.NOT_FOUND)
@@ -80,6 +90,15 @@ class AssistantWebHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/api/classify":
+            self._handle_classify()
+            return
+        if parsed.path == "/api/lexer":
+            self._handle_lexer()
+            return
+        if parsed.path == "/api/handle":
+            self._handle_handle()
+            return
         if parsed.path == "/api/grammar/analyze":
             self._handle_grammar_analyze()
             return
@@ -114,6 +133,73 @@ class AssistantWebHandler(BaseHTTPRequestHandler):
             },
             status=HTTPStatus.OK,
         )
+
+    def _handle_classify(self) -> None:
+        payload = self._read_json_payload()
+        if payload is None:
+            return
+
+        grammar_quadruple = str(payload.get("grammar", "")).strip()
+        if not grammar_quadruple:
+            self._send_json({"error": "grammar is required"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        try:
+            result = CLASSIFIER.classify(grammar_quadruple)
+        except Exception as exc:
+            self._send_json({"error": f"classify failed: {exc}"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        self._send_json(result, status=HTTPStatus.OK)
+
+    def _handle_lexer(self) -> None:
+        payload = self._read_json_payload()
+        if payload is None:
+            return
+
+        expression = str(payload.get("expression", ""))
+        try:
+            token_list = tokenize(expression)
+        except Exception as exc:
+            self._send_json({"error": f"lexer failed: {exc}"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        self._send_json(
+            {
+                "expression": expression,
+                "tokens": token_list,
+            },
+            status=HTTPStatus.OK,
+        )
+
+    def _handle_handle(self) -> None:
+        payload = self._read_json_payload()
+        if payload is None:
+            return
+
+        grammar_quadruple = str(payload.get("grammar", "")).strip()
+        sentence = str(payload.get("sentence", "")).strip()
+        max_trees = payload.get("max_trees", 5)
+
+        if not grammar_quadruple or not sentence:
+            self._send_json(
+                {"error": "grammar and sentence are required"},
+                status=HTTPStatus.BAD_REQUEST,
+            )
+            return
+
+        try:
+            max_trees_value = max(1, min(int(max_trees), 20))
+        except (ValueError, TypeError):
+            max_trees_value = 5
+
+        try:
+            result = analyze_handle_process(grammar_quadruple, sentence, max_trees=max_trees_value)
+        except Exception as exc:
+            self._send_json({"error": f"handle analyze failed: {exc}"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        self._send_json(result, status=HTTPStatus.OK)
 
     def _handle_grammar_analyze(self) -> None:
         length_header = self.headers.get("Content-Length", "0")
@@ -153,6 +239,21 @@ class AssistantWebHandler(BaseHTTPRequestHandler):
             return
 
         self._send_json(result, status=HTTPStatus.OK)
+
+    def _read_json_payload(self) -> dict | None:
+        length_header = self.headers.get("Content-Length", "0")
+        try:
+            content_length = int(length_header)
+        except ValueError:
+            self._send_json({"error": "Invalid Content-Length"}, status=HTTPStatus.BAD_REQUEST)
+            return None
+
+        raw = self.rfile.read(content_length)
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except json.JSONDecodeError:
+            self._send_json({"error": "Invalid JSON"}, status=HTTPStatus.BAD_REQUEST)
+            return None
 
     def _serve_file(self, path: Path, content_type: str) -> None:
         if not path.exists() or not path.is_file():

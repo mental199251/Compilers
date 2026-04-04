@@ -190,6 +190,96 @@ def generate_derivation(
     return DerivationResult(mode=mode, steps=steps, productions=productions)
 
 
+def get_reduction_steps(tree: ParseNode) -> List[dict]:
+    def collect_leaves(node: ParseNode) -> List[ParseNode]:
+        if not node.children:
+            return [node]
+        leaves_local: List[ParseNode] = []
+        for child in node.children:
+            leaves_local.extend(collect_leaves(child))
+        return leaves_local
+
+    def build_parent_map(root: ParseNode) -> Dict[int, ParseNode]:
+        parent_map_local: Dict[int, ParseNode] = {}
+        stack: List[ParseNode] = [root]
+        while stack:
+            node = stack.pop()
+            for child in node.children:
+                parent_map_local[id(child)] = node
+                stack.append(child)
+        return parent_map_local
+
+    leaves = collect_leaves(tree)
+    if not leaves:
+        return []
+
+    parent_map = build_parent_map(tree)
+    frontier: List[ParseNode] = list(leaves)
+    steps: List[dict] = []
+    step_no = 1
+
+    while len(frontier) > 1 or frontier[0] is not tree:
+        index_map = {id(node): idx for idx, node in enumerate(frontier)}
+        candidates: List[Tuple[int, int, ParseNode]] = []
+        seen_parents: Set[int] = set()
+
+        for node in frontier:
+            parent = parent_map.get(id(node))
+            if parent is None:
+                continue
+            parent_id = id(parent)
+            if parent_id in seen_parents:
+                continue
+            seen_parents.add(parent_id)
+
+            child_indices: List[int] = []
+            is_reducible = True
+            for child in parent.children:
+                child_idx = index_map.get(id(child))
+                if child_idx is None:
+                    is_reducible = False
+                    break
+                child_indices.append(child_idx)
+
+            if not is_reducible or not child_indices:
+                continue
+
+            expected = list(range(child_indices[0], child_indices[0] + len(child_indices)))
+            if child_indices != expected:
+                continue
+
+            candidates.append((child_indices[0], child_indices[-1], parent))
+
+        if not candidates:
+            break
+
+        candidates.sort(key=lambda item: (item[0], item[1] - item[0]))
+        start, end, parent = candidates[0]
+
+        current_nodes = frontier[start : end + 1]
+        current_form = _sentential_form(frontier)
+        handle_text = _sentential_form(current_nodes)
+        production = f"{parent.symbol} -> {handle_text}"
+        reduced_frontier = frontier[:start] + [parent] + frontier[end + 1 :]
+        reduced_form = _sentential_form(reduced_frontier)
+
+        steps.append(
+            {
+                "step": step_no,
+                "current_form": current_form,
+                "handle": handle_text,
+                "handle_span": [start, end],
+                "production": production,
+                "reduced_form": reduced_form,
+            }
+        )
+
+        frontier = reduced_frontier
+        step_no += 1
+
+    return steps
+
+
 def render_tree_indented(node: ParseNode, indent: int = 0) -> str:
     lines: List[str] = []
     _render_tree_lines(node, indent, lines)

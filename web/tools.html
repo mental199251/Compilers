@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>编译原理工具页</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <style>
+      .tools-tab-bar {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+
+      .tools-tab-btn {
+        cursor: pointer;
+      }
+
+      .tools-tab-btn.active {
+        background: #dff1f3;
+        border-color: #8ebcc2;
+        font-weight: 600;
+      }
+
+      .tools-pane[hidden] {
+        display: none;
+      }
+
+      .tools-pane {
+        margin-top: 12px;
+      }
+
+      .handle {
+        color: #9f1d1d;
+        font-weight: 700;
+        background: #ffe6e6;
+        border-radius: 4px;
+        padding: 0 4px;
+      }
+
+      .reason-box {
+        margin-top: 10px;
+      }
+
+      .type-table-wrap {
+        margin-top: 10px;
+        overflow-x: auto;
+      }
+
+      .type-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+      }
+
+      .type-table th,
+      .type-table td {
+        border: 1px solid #d8dde1;
+        padding: 8px;
+        font-size: 0.86rem;
+        text-align: left;
+        vertical-align: top;
+      }
+
+      .type-table tr.active-row {
+        background: #e7f5ea;
+      }
+
+      .token-table-wrap {
+        margin-top: 10px;
+        overflow-x: auto;
+      }
+
+      .token-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+      }
+
+      .token-table th,
+      .token-table td {
+        border: 1px solid #d8dde1;
+        padding: 8px;
+        font-size: 0.86rem;
+        text-align: left;
+      }
+
+      .token-type {
+        border-radius: 999px;
+        padding: 2px 10px;
+        display: inline-block;
+        border: 1px solid transparent;
+        font-size: 0.8rem;
+      }
+
+      .token-type.keyword {
+        background: #e4f5e9;
+        border-color: #8dc8a0;
+        color: #246534;
+      }
+
+      .token-type.id {
+        background: #eceff1;
+        border-color: #cfd7dc;
+        color: #364047;
+      }
+
+      .token-type.number {
+        background: #e4f5e9;
+        border-color: #8dc8a0;
+        color: #246534;
+      }
+
+      .token-type.operator,
+      .token-type.assign {
+        background: #f9e8e2;
+        border-color: #e2a696;
+        color: #913f2a;
+      }
+
+      .token-type.delimiter,
+      .token-type.unknown {
+        background: #eceff1;
+        border-color: #cfd7dc;
+        color: #364047;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bg-orb orb-a" aria-hidden="true"></div>
+    <div class="bg-orb orb-b" aria-hidden="true"></div>
+
+    <header class="hero">
+      <h1>编译原理工具页</h1>
+      <p>句柄分析、文法判定、词法分析三合一实验页面。</p>
+      <nav class="top-nav" aria-label="功能导航">
+        <a class="nav-link" href="/">概念问答</a>
+        <a class="nav-link" href="/grammar.html">文法可视化实验</a>
+        <a class="nav-link active" href="/tools.html">编译原理工具页</a>
+      </nav>
+    </header>
+
+    <main class="layout grammar-layout">
+      <section class="panel">
+        <h2>基础模块工具台</h2>
+
+        <div class="tools-tab-bar" id="tools-tab-bar">
+          <button class="nav-link tools-tab-btn active" type="button" data-pane="tab-handle">
+            Tab 1：句柄分析与可视化
+          </button>
+          <button class="nav-link tools-tab-btn" type="button" data-pane="tab-classify">
+            Tab 2：文法类型判定与速查
+          </button>
+          <button class="nav-link tools-tab-btn" type="button" data-pane="tab-lexer">
+            Tab 3：词法分析工具
+          </button>
+        </div>
+
+        <section id="tab-handle" class="tools-pane">
+          <h3>句柄查找 + 最左归约可视化</h3>
+          <form id="handle-form" class="grammar-form">
+            <label for="handle-grammar">文法四元组</label>
+            <textarea id="handle-grammar" rows="4" required></textarea>
+            <label for="handle-sentence">句子（终结符之间用空格分隔）</label>
+            <input id="handle-sentence" type="text" required />
+            <div class="grammar-actions">
+              <button type="submit">分析句柄</button>
+              <button type="button" class="ghost" id="handle-demo-btn">加载内置文法示例</button>
+            </div>
+          </form>
+          <div class="grammar-summary">
+            <span class="badge neutral" id="handle-tree-badge">语法树数量：-</span>
+            <span class="badge neutral" id="handle-token-badge">Tokens：-</span>
+          </div>
+          <div id="handle-output" class="grammar-results"></div>
+        </section>
+
+        <section id="tab-classify" class="tools-pane" hidden>
+          <h3>乔姆斯基 0/1/2/3 型判定 + 速查</h3>
+          <form id="classify-form" class="grammar-form">
+            <label for="classify-grammar">文法四元组</label>
+            <textarea id="classify-grammar" rows="4" required></textarea>
+            <div class="grammar-actions">
+              <button type="submit">验证</button>
+            </div>
+          </form>
+          <div class="grammar-summary">
+            <span class="badge neutral" id="classify-type-badge">判定类型：-</span>
+            <span class="badge neutral" id="classify-status-badge">状态：待验证</span>
+          </div>
+          <div class="reason-box">
+            <pre id="classify-reason" class="tree-view"></pre>
+          </div>
+          <div class="type-table-wrap">
+            <table class="type-table" id="type-table">
+              <thead>
+                <tr>
+                  <th>类型</th>
+                  <th>规则特征</th>
+                  <th>限制</th>
+                  <th>典型例子</th>
+                  <th>应用场景</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-type="0型文法">
+                  <td>0型文法</td>
+                  <td>α→β</td>
+                  <td>α至少含一个非终结符</td>
+                  <td>S→aSb | ε</td>
+                  <td>可计算性与形式语言理论</td>
+                </tr>
+                <tr data-type="1型文法">
+                  <td>1型文法</td>
+                  <td>α→β 且 |α|≤|β|</td>
+                  <td>可含 S→ε 特例</td>
+                  <td>AB→aB</td>
+                  <td>上下文相关语法建模</td>
+                </tr>
+                <tr data-type="2型文法">
+                  <td>2型文法</td>
+                  <td>A→γ</td>
+                  <td>A是单个非终结符</td>
+                  <td>E→E+E | id</td>
+                  <td>编译器语法分析</td>
+                </tr>
+                <tr data-type="3型文法">
+                  <td>3型文法</td>
+                  <td>A→aB 或 A→a</td>
+                  <td>线性方向一致</td>
+                  <td>A→aA | b</td>
+                  <td>词法分析、有限自动机</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="tab-lexer" class="tools-pane" hidden>
+          <h3>Token 切分与词法分析</h3>
+          <form id="lexer-form" class="grammar-form">
+            <label for="lexer-input">输入表达式</label>
+            <input id="lexer-input" type="text" required />
+            <div class="grammar-actions">
+              <button type="submit">执行词法分析</button>
+            </div>
+          </form>
+          <div id="lexer-output" class="token-table-wrap"></div>
+        </section>
+      </section>
+    </main>
+
+    <script src="/tools.js" defer></script>
+  </body>
+</html>
