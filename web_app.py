@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 from assistant.grammar_classifier import GrammarClassifier
 from assistant.handle_analyzer import analyze_handle_process
 from assistant.simple_lexer import tokenize
+from assistant.dfa_lexer import tokenize as dfa_tokenize
 from assistant.qa_engine import SmartCourseAssistant
 from assistant.grammar_visualizer import (
     CLASSIC_AMBIGUOUS_GRAMMAR_QUADRUPLE,
@@ -59,6 +60,12 @@ class AssistantWebHandler(BaseHTTPRequestHandler):
         if route == "/tools.js":
             self._serve_file(WEB_ROOT / "tools.js", "application/javascript; charset=utf-8")
             return
+        if route == "/lexer.html":
+            self._serve_file(WEB_ROOT / "lexer.html", "text/html; charset=utf-8")
+            return
+        if route == "/lexer.js":
+            self._serve_file(WEB_ROOT / "lexer.js", "application/javascript; charset=utf-8")
+            return
 
         self._send_json({"error": "Not Found"}, status=HTTPStatus.NOT_FOUND)
 
@@ -101,6 +108,9 @@ class AssistantWebHandler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/grammar/analyze":
             self._handle_grammar_analyze()
+            return
+        if parsed.path == "/api/dfa_lexer":
+            self._handle_dfa_lexer()
             return
         if parsed.path != "/api/ask":
             self._send_json({"error": "Not Found"}, status=HTTPStatus.NOT_FOUND)
@@ -168,6 +178,29 @@ class AssistantWebHandler(BaseHTTPRequestHandler):
             {
                 "expression": expression,
                 "tokens": token_list,
+            },
+            status=HTTPStatus.OK,
+        )
+
+    def _handle_dfa_lexer(self) -> None:
+        payload = self._read_json_payload()
+        if payload is None:
+            return
+
+        expression = str(payload.get("expression", ""))
+        try:
+            token_list = dfa_tokenize(expression)
+        except Exception as exc:
+            self._send_json({"error": f"dfa lexer failed: {exc}"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        errors = [t for t in token_list if t["type"] == "ERROR"]
+        self._send_json(
+            {
+                "expression": expression,
+                "tokens": token_list,
+                "error_count": len(errors),
+                "errors": errors,
             },
             status=HTTPStatus.OK,
         )

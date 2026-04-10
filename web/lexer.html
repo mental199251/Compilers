@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DFA 词法分析器</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <style>
+      /* ── token badge colours ── */
+      .token-badge {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 0.78rem;
+        border: 1px solid transparent;
+        white-space: nowrap;
+      }
+      .token-badge.KEYWORD   { background:#e4f5e9; border-color:#8dc8a0; color:#246534; }
+      .token-badge.ID        { background:#eceff1; border-color:#cfd7dc; color:#364047; }
+      .token-badge.INT       { background:#e8f4fd; border-color:#90c4e4; color:#1a4e72; }
+      .token-badge.FLOAT     { background:#edf0ff; border-color:#9aaae8; color:#2a3785; }
+      .token-badge.OPERATOR  { background:#f9e8e2; border-color:#e2a696; color:#913f2a; }
+      .token-badge.ASSIGN    { background:#f9e8e2; border-color:#e2a696; color:#913f2a; }
+      .token-badge.DELIMITER { background:#f3f7f8; border-color:#b7c5ca; color:#364047; }
+      .token-badge.ERROR     { background:#fce8e8; border-color:#e89494; color:#7a1a1a;
+                               font-weight:600; }
+
+      /* ── token table ── */
+      .token-table-wrap { margin-top:12px; overflow-x:auto; }
+      .token-table {
+        width:100%; border-collapse:collapse; background:#fff;
+        font-size:0.86rem;
+      }
+      .token-table th,
+      .token-table td {
+        border:1px solid #d8dde1; padding:8px; text-align:left; vertical-align:middle;
+      }
+      .token-table thead th { background:#f3f7f8; font-weight:600; }
+      .token-table tr.row-error { background:#fff5f5; }
+      .token-table code { font-family:"Menlo","Consolas",monospace; font-size:0.9em; }
+
+      /* ── error panel ── */
+      .error-list {
+        margin-top:10px; padding:10px 14px; border-radius:10px;
+        border:1px solid #e89494; background:#fff5f5; display:grid; gap:6px;
+      }
+      .error-list h4 { margin:0 0 4px; font-size:0.9rem; color:#7a1a1a; }
+      .error-item { font-size:0.84rem; color:#5a1010; }
+
+      /* ── DFA diagram placeholder ── */
+      .dfa-box {
+        margin-top:14px; padding:14px 16px; border-radius:12px;
+        border:1px solid #bfd6d9; background:#edf6f7;
+        font-family:"Menlo","Consolas",monospace; font-size:0.82rem;
+        line-height:1.6; white-space:pre;
+      }
+
+      /* ── summary strip ── */
+      .summary-strip {
+        display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;
+      }
+
+      /* ── source highlight ── */
+      .source-highlight {
+        margin-top:10px; padding:10px 14px; border-radius:10px;
+        border:1px solid #d0d7da; background:#f8fcfd;
+        font-family:"Menlo","Consolas",monospace; font-size:0.9rem;
+        line-height:1.7; word-break:break-all; white-space:pre-wrap;
+      }
+      .hl-KEYWORD   { background:#d4f0db; border-radius:3px; }
+      .hl-ID        { background:#e8ecee; border-radius:3px; }
+      .hl-INT       { background:#d4eaf8; border-radius:3px; }
+      .hl-FLOAT     { background:#dfe3ff; border-radius:3px; }
+      .hl-OPERATOR,
+      .hl-ASSIGN    { background:#fad9ce; border-radius:3px; }
+      .hl-DELIMITER { background:#eaf0f2; border-radius:3px; }
+      .hl-ERROR     { background:#fcc; border-radius:3px;
+                      text-decoration:underline wavy #c00; }
+    </style>
+  </head>
+  <body>
+    <div class="bg-orb orb-a" aria-hidden="true"></div>
+    <div class="bg-orb orb-b" aria-hidden="true"></div>
+
+    <header class="hero">
+      <h1>DFA 词法分析器</h1>
+      <p>基于确定有限自动机 (DFA) 的词法分析实验页面，支持关键字、标识符、整数、浮点数、运算符、界符识别及词法错误检测。</p>
+      <nav class="top-nav" aria-label="功能导航">
+        <a class="nav-link" href="/">概念问答</a>
+        <a class="nav-link" href="/grammar.html">文法可视化实验</a>
+        <a class="nav-link" href="/tools.html">编译原理工具页</a>
+        <a class="nav-link active" href="/lexer.html">DFA 词法分析器</a>
+      </nav>
+    </header>
+
+    <main class="layout grammar-layout">
+      <section class="panel">
+        <h2>输入源代码</h2>
+        <form id="lexer-form" class="grammar-form">
+          <label for="lexer-input">源代码（支持多行）</label>
+          <textarea id="lexer-input" rows="5" placeholder="例如：int x = 3.14 + a * 10;&#10;if (x >= 0) return x;" required></textarea>
+          <div class="grammar-actions">
+            <button type="submit" id="analyze-btn">执行词法分析</button>
+            <button type="button" class="ghost" id="demo1-btn">示例 1：赋值表达式</button>
+            <button type="button" class="ghost" id="demo2-btn">示例 2：含错误的代码</button>
+          </div>
+        </form>
+
+        <!-- summary -->
+        <div class="summary-strip" id="summary-strip" hidden>
+          <span class="badge neutral" id="badge-total">Token 数：-</span>
+          <span class="badge neutral" id="badge-errors">错误数：0</span>
+          <span class="badge neutral" id="badge-keywords">关键字：-</span>
+          <span class="badge neutral" id="badge-ids">标识符：-</span>
+          <span class="badge neutral" id="badge-nums">数字：-</span>
+        </div>
+
+        <!-- source highlight -->
+        <div id="source-highlight" class="source-highlight" hidden></div>
+
+        <!-- error panel -->
+        <div id="error-panel" hidden></div>
+
+        <!-- token table -->
+        <div id="token-output" class="token-table-wrap"></div>
+      </section>
+
+      <!-- DFA state diagram (static, illustrative) -->
+      <section class="panel" id="dfa-panel">
+        <h2>DFA 状态机说明</h2>
+        <p style="font-size:0.85rem;color:var(--muted);margin:0 0 8px">
+          本词法分析器使用以下 DFA 状态完成字符流到 Token 的映射：
+        </p>
+        <div class="dfa-box" id="dfa-diagram">START
+  ├─ 字母 / _        ──▶  IN_ID
+  │    IN_ID × 字母/数字/_  ──▶  IN_ID
+  │    IN_ID × 其他        ──▶  回退，输出 KEYWORD/ID
+  │
+  ├─ 数字            ──▶  IN_INT
+  │    IN_INT × 数字        ──▶  IN_INT
+  │    IN_INT × '.'         ──▶  IN_FLOAT_DOT
+  │    IN_INT × 其他        ──▶  回退，输出 INT
+  │
+  ├─ IN_FLOAT_DOT（已读"数字."）
+  │    × 数字               ──▶  IN_FLOAT_FRAC
+  │    × 其他               ──▶  回退，输出 ERROR (小数点后缺少数字)
+  │
+  ├─ IN_FLOAT_FRAC（已读小数部分）
+  │    × 数字               ──▶  IN_FLOAT_FRAC
+  │    × '.'                ──▶  IN_FLOAT_ERR (多个小数点)
+  │    × 其他               ──▶  回退，输出 FLOAT
+  │
+  ├─ IN_FLOAT_ERR   ──▶  贪婪吸收剩余数字/点
+  │    × 其他               ──▶  回退，输出 ERROR (非法数字)
+  │
+  ├─ 运算符字符      ──▶  IN_OP1
+  │    双字符运算符 peek    ──▶  输出 OPERATOR (双字符)
+  │    单字符 '='           ──▶  输出 ASSIGN
+  │    其他单字符运算符     ──▶  输出 OPERATOR
+  │
+  ├─ 界符            ──▶  输出 DELIMITER
+  └─ 其他            ──▶  输出 ERROR (非法字符)</div>
+
+        <h2 style="margin-top:18px">Token 类型速查</h2>
+        <table class="token-table" style="margin-top:8px">
+          <thead>
+            <tr><th>类型</th><th>说明</th><th>示例</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="token-badge KEYWORD">KEYWORD</span></td><td>语言关键字</td><td>if / while / int</td></tr>
+            <tr><td><span class="token-badge ID">ID</span></td><td>用户标识符</td><td>x / myVar / _tmp</td></tr>
+            <tr><td><span class="token-badge INT">INT</span></td><td>整数常量</td><td>0 / 42 / 100</td></tr>
+            <tr><td><span class="token-badge FLOAT">FLOAT</span></td><td>浮点数常量</td><td>3.14 / 0.5</td></tr>
+            <tr><td><span class="token-badge OPERATOR">OPERATOR</span></td><td>运算符</td><td>+ / != / &lt;=</td></tr>
+            <tr><td><span class="token-badge ASSIGN">ASSIGN</span></td><td>赋值号</td><td>=</td></tr>
+            <tr><td><span class="token-badge DELIMITER">DELIMITER</span></td><td>界符</td><td>( ) { } ; ,</td></tr>
+            <tr><td><span class="token-badge ERROR">ERROR</span></td><td>词法错误</td><td>@ / 3..14 / 5.</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <script src="/lexer.js" defer></script>
+  </body>
+</html>
